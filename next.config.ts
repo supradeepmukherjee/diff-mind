@@ -15,7 +15,7 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  allowedDevOrigins: [process.env.NEXT_PUBLIC_APP_URL!]
+  allowedDevOrigins: [new URL(process.env.NEXT_PUBLIC_APP_URL!).hostname]
 };
 
 export default nextConfig;

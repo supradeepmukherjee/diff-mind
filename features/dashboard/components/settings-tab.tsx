@@ -53,7 +53,7 @@ export function SettingsTab({
                 <h3 className="text-lg font-medium">Account</h3>
                 <div className="mt-4 flex items-center gap-4">
                     {user.image ? (
-                        <Image
+                        <img
                             src={user.image}
                             alt={user.name}
                             className="size-12 rounded-full"
