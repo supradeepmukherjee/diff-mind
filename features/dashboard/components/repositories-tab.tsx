@@ -98,6 +98,16 @@ export function RepositoriesTab() {
                 fetchRepositories(debouncedSearch, pageParam),
             initialPageParam: undefined as string | undefined,
             getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+            refetchInterval: (query) => {
+                const repos =
+                    query.state.data?.pages.flatMap(
+                        (page) => page.repositories as Repository[],
+                    ) ?? [];
+
+                const isIndexing = repos.some((repo) => repo.indexStatus === "INDEXING");
+
+                return isIndexing ? 3000 : false;
+            },
         });
 
     const repositories =
@@ -160,11 +170,9 @@ export function RepositoriesTab() {
                                     <p className="text-xs text-muted-foreground">
                                         {repository.installation.targetLogin} ·{" "}
                                         {repository.defaultBranch}
-                                        {
-                                            repository.indexedAt && (
-                                                <> · indexed {new Date(repository.indexedAt).toLocaleString()}</>
-                                            )
-                                        }
+                                        {repository.indexedAt && (
+                                            <> · indexed {new Date(repository.indexedAt).toLocaleString()}</>
+                                        )}
                                     </p>
                                 </div>
                                 <div className="flex items-center gap-2">

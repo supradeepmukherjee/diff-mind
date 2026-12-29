@@ -94,8 +94,8 @@ model GitHubInstallation {
 }
 
 model GitHubRepository {
-  id                 String             @id @default(cuid())
-  githubRepositoryId String             @unique
+  id                 String              @id @default(cuid())
+  githubRepositoryId String              @unique
   nodeId             String
   owner              String
   name               String
@@ -103,11 +103,33 @@ model GitHubRepository {
   private            Boolean
   defaultBranch      String
   installationId     String
-  indexStatus        String             @default("NOT_INDEXED")
+  indexStatus        String              @default("NOT_INDEXED")
   indexedAt          DateTime?
-  installation       GitHubInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
+  installation       GitHubInstallation  @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  pullRequestReviews PullRequestReview[]
 
   @@index([installationId])
+}
+
+model PullRequestReview {
+  id                 String            @id @default(cuid())
+  githubPrNumber     Int
+  githubRepositoryId String
+  repositoryId       String?
+  repository         GitHubRepository? @relation(fields: [repositoryId], references: [id], onDelete: SetNull)
+  owner              String
+  repoName           String
+  fullName           String
+  title              String
+  author             String
+  prUrl              String
+  status             String            @default("PENDING")
+  reviewBody         String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@unique([githubRepositoryId, githubPrNumber])
+  @@index([repositoryId])
 }

@@ -1,8 +1,7 @@
-import prisma from "@/lib/db";
-import { inngest } from "./client";
-import { index } from "@/lib/pinecone";
 import { getInstallationOctokit } from "@/features/github/lib/github-app";
-import { embedTexts } from "@/lib/openai";
+import prisma from "@/lib/db";
+import { index } from "@/lib/pinecone";
+import { inngest } from "./client";
 
 const CODE_EXTENSIONS = [
     // JavaScript & TypeScript
