@@ -15,6 +15,7 @@ export async function GET(request: NextRequest) {
     const response = NextResponse.redirect(installUrl);
     response.cookies.set("github_install_state", state, {
         httpOnly: true,
+        secure: request.nextUrl.protocol === "https:",
         sameSite: "lax",
         maxAge: 60 * 10,
         path: "/",

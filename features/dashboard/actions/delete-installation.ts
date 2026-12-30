@@ -29,7 +29,7 @@ export async function deleteInstallation(installationId: string) {
         installation_id: Number(installation.githubInstallationId),
     });
 
-    await prisma.gitHubInstallation.delete({
+    await prisma.gitHubInstallation.deleteMany({
         where: { id: installation.id },
     });
 

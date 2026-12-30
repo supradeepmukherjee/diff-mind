@@ -2,6 +2,7 @@ import { Octokit } from "@octokit/rest";
 import { auth } from "@/lib/auth";
 import { NextResponse, NextRequest } from "next/server";
 import prisma from "@/lib/db";
+import { githubApp } from "@/features/github/lib/github-app";
 import { syncInstallation } from "@/features/github/lib/sync-installation";
 
 export async function GET(request: NextRequest) {
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest) {
     const savedState = request.cookies.get("github_install_state")?.value;
 
     if (
-        !installationId ||
+        !installationId || !/^\d+$/.test(installationId) || !Number.isSafeInteger(Number(installationId)) ||
         !["install", "update"].includes(setupAction ?? "") ||
         !state ||
         state !== savedState
@@ -48,7 +49,21 @@ export async function GET(request: NextRequest) {
         headers: request.headers,
     });
 
+    if (!accessToken) return new Response("GitHub token unavailable", { status: 401 });
     const userOctokit = new Octokit({ auth: accessToken });
+
+    const { data: viewer } = await userOctokit.rest.users.getAuthenticated();
+    const { data: installation } = await githubApp.octokit.rest.apps.getInstallation({
+        installation_id: Number(installationId),
+    });
+    if (installation.target_type === "Organization" && installation.account && "login" in installation.account) {
+        const { data } = await userOctokit.rest.orgs.getMembershipForAuthenticatedUser({
+            org: installation.account.login,
+        });
+        if (data.role !== "admin" || data.state !== "active") return new Response("Owner required", { status: 403 });
+    } else if (viewer.id !== installation.target_id || installation.target_type !== "User") {
+        return new Response("Owner required", { status: 403 });
+    }
 
     await userOctokit.request(
         "GET /user/installations/{installation_id}/repositories",

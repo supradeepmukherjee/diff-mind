@@ -20,7 +20,7 @@ function getPrismaClient() {
   const cached = globalForPrisma.prisma;
 
   // Hot reload can keep an old Prisma client missing new models.
-  if (cached && "pullRequestReview" in cached) {
+  if (cached && "usageBucket" in cached) {
     return cached;
   }
 

@@ -1,3 +1,4 @@
+import { canClaim } from "@/lib/jobs";
 import prisma from "@/lib/db";
 import {
     getInstallationOctokit,
@@ -25,6 +26,12 @@ export async function syncInstallation(githubInstallationId: number, userId?: st
     };
 
     await prisma.$transaction(async (tx) => {
+        const current = await tx.gitHubInstallation.findUnique({
+            where: { githubInstallationId: String(githubInstallationId) },
+        });
+        if (!canClaim(current?.userId ?? null, userId)) {
+            throw new Error("Installation already linked to another user");
+        }
         const savedInstallation = await tx.gitHubInstallation.upsert({
             where: {
                 githubInstallationId: String(githubInstallationId),
@@ -54,15 +61,13 @@ export async function syncInstallation(githubInstallationId: number, userId?: st
 
         await tx.gitHubRepository.deleteMany({
             where: {
-                OR: [
-                    { installationId: savedInstallation.id },
-                    { githubRepositoryId: { in: repositoryIds } },
-                ],
+                installationId: savedInstallation.id,
+                githubRepositoryId: { notIn: repositoryIds },
             },
         });
 
-        await tx.gitHubRepository.createMany({
-            data: repositories.map((repository) => ({
+        for (const repository of repositories) {
+            const data = {
                 githubRepositoryId: String(repository.id),
                 nodeId: repository.node_id,
                 owner: repository.owner.login,
@@ -71,8 +76,16 @@ export async function syncInstallation(githubInstallationId: number, userId?: st
                 private: repository.private,
                 defaultBranch: repository.default_branch,
                 installationId: savedInstallation.id,
-            })),
-        });
-    });
-
+            };
+            // A transferred repository must not inherit another installation's reviews.
+            await tx.gitHubRepository.deleteMany({
+                where: { githubRepositoryId: data.githubRepositoryId, installationId: { not: savedInstallation.id } },
+            });
+            await tx.gitHubRepository.upsert({
+                where: { githubRepositoryId: data.githubRepositoryId },
+                create: data,
+                update: data,
+            });
+        }
+    }, { isolationLevel: "Serializable", timeout: 60000 });
 }

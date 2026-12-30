@@ -8,11 +8,12 @@ import {
 } from "@/components/ui/collapsible";
 import { ArrowDown01Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 type PullRequestReview = {
     id: string;
+    headSha: string;
     githubPrNumber: number;
     fullName: string;
     title: string;
@@ -54,7 +55,7 @@ function StatusBadge({ status }: { status: string }) {
     }
 
     return (
-        <span className="rounded-full bg-muted px-2.5 py-1 text-xs">Pending</span>
+        <span className="rounded-full bg-muted px-2.5 py-1 text-xs">{status === "SUPERSEDED" ? "Superseded" : "Pending"}</span>
     );
 }
 
@@ -67,6 +68,22 @@ function PullRequestCard({
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }) {
+    const queryClient = useQueryClient();
+    const [message, setMessage] = useState("");
+    async function retry() {
+        setMessage("Requesting review...");
+        try {
+            const response = await fetch("/api/pull-requests/" + review.id + "/retry", { method: "POST" });
+            if (!response.ok) {
+                setMessage(response.status === 409 ? "This commit is no longer current." : "Unable to retry. Try again later.");
+                return;
+            }
+            setMessage("Queued");
+            setTimeout(() => queryClient.invalidateQueries({ queryKey: ["pull-requests"] }), 2500);
+        } catch {
+            setMessage("Could not reach the server.");
+        }
+    }
     const hasReview = Boolean(review.reviewBody);
     const isReviewing = review.status === "REVIEWING";
 
@@ -91,7 +108,7 @@ function PullRequestCard({
                             <p className="font-medium">
                                 {review.fullName}{" "}
                                 <span className="text-muted-foreground">
-                                    #{review.githubPrNumber}
+                                    #{review.githubPrNumber} {review.headSha?.slice(0, 7)}
                                 </span>
                             </p>
                             <p className="mt-1 text-sm">{review.title}</p>
@@ -131,7 +148,9 @@ function PullRequestCard({
                     </p>
                 ) : review.status === "FAILED" ? (
                     <p className="text-sm text-destructive">
-                        Review failed. Push a new commit or reopen the PR to retry.
+                        Review failed.{" "}
+                        <button type="button" className="underline" onClick={retry}>Retry review</button>{" "}
+                        <span role="status">{message}</span>
                     </p>
                 ) : (
                     <p className="text-sm text-muted-foreground">
@@ -151,7 +170,7 @@ export function PullRequestsTab() {
             const reviews = (query.state.data?.reviews ?? []) as PullRequestReview[];
             const isReviewing = reviews.some((review) => review.status === "REVIEWING");
 
-            return isReviewing ? 3000 : false;
+            return isReviewing ? 3000 : 15000;
         },
     });
 

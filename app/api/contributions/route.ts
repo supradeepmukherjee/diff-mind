@@ -1,3 +1,4 @@
+import { consume } from "@/lib/usage";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/db";
 import { fetchContributionCalendar } from "@/lib/github-contributions";
@@ -10,6 +11,10 @@ export async function GET(request: Request) {
 
     if (!session) {
         return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (!await consume("contributions:" + session.user.id, 30, 1, 60)) {
+        return new Response("Too many requests", { status: 429 });
     }
 
     const account = await prisma.account.findFirst({

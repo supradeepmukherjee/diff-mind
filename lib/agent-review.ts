@@ -92,9 +92,6 @@ export async function generatePrReview(input: PrReviewInput) {
 
                 input: buildUserPrompt(input),
 
-                reasoning: {
-                    effort: "medium",
-                },
 
                 max_output_tokens: 6000,
 
@@ -118,17 +115,10 @@ export async function generatePrReview(input: PrReviewInput) {
             throw new Error("OpenAI returned an empty review");
         }
 
-        console.log("Review generated successfully");
-
-        console.log("Token usage:", {
-            inputTokens: response.usage?.input_tokens,
-            outputTokens: response.usage?.output_tokens,
-            totalTokens: response.usage?.total_tokens,
-        });
-
+        console.info(JSON.stringify({ event: "review.generated", tokens: response.usage?.total_tokens }));
         return review;
     } catch (error) {
-        console.error("Review generation error:", error);
+        console.error(JSON.stringify({ event: "review.error" }));
         throw error;
     }
 }

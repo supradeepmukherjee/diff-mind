@@ -1,3 +1,4 @@
+import { consume } from "@/lib/usage";
 import { inngest } from "@/inngest/client";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/db";
@@ -20,7 +21,7 @@ export async function POST(
     const repository = await prisma.gitHubRepository.findFirst({
         where: {
             id,
-            installation: { userId: session.user.id },
+            installation: { status: "ACTIVE", userId: session.user.id },
         },
     });
 
@@ -29,9 +30,14 @@ export async function POST(
     }
 
 
+    if (repository.indexStatus === "INDEXING") return Response.json({ ok: true });
+    if (!await consume("index:" + session.user.id, 10, 1, 60)) {
+        return new Response("Too many indexing requests", { status: 429 });
+    }
     await inngest.send({
+        id: "index-" + repository.id + "-" + Math.floor(Date.now() / 10000),
         name: "repo/index.requested",
-        data: { repositoryId: repository.id },
+        data: { repositoryId: repository.id, force: true },
     });
 
     return Response.json({ ok: true, message: "Indexing started" });

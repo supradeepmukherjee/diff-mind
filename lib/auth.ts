@@ -7,6 +7,7 @@ export const auth = betterAuth({
     database: prismaAdapter(prisma, {
         provider: "postgresql", // or "mysql", "postgresql", ...etc
     }),
+    rateLimit: { enabled: true, window: 60, max: 100 },
     socialProviders: {
         github: {
             clientId: process.env.GITHUB_APP_CLIENT_ID!,

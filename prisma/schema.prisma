@@ -109,6 +109,7 @@ model GitHubRepository {
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
   pullRequestReviews PullRequestReview[]
+  files              IndexedFile[]
 
   @@index([installationId])
 }
@@ -130,6 +131,30 @@ model PullRequestReview {
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 
-  @@unique([githubRepositoryId, githubPrNumber])
+  headSha String @default("legacy")
+
+  @@unique([githubRepositoryId, githubPrNumber, headSha])
   @@index([repositoryId])
+}
+
+model IndexedFile {
+  repositoryId String
+  path         String
+  sha          String
+  chunks       Int
+  repository   GitHubRepository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@id([repositoryId, path])
+}
+
+model VectorCleanup {
+  repositoryId String @id
+}
+
+model UsageBucket {
+  key       String   @id
+  expiresAt DateTime
+  used      Int
+
+  @@index([expiresAt])
 }

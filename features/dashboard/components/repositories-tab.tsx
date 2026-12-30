@@ -30,6 +30,7 @@ async function startIndexing(repositoryId: string) {
     const response = await fetch(`/api/repositories/${repositoryId}/index`, {
         method: "POST",
     });
+    if (!response.ok) throw new Error("Index request failed");
     return response.json();
 }
 
@@ -82,6 +83,7 @@ function IndexButton({
 }
 
 export function RepositoriesTab() {
+    const [message, setMessage] = useState("");
     const [search, setSearch] = useState("");
     const [debouncedSearch, setDebouncedSearch] = useState("");
     const loadMoreRef = useRef<HTMLDivElement>(null);
@@ -106,7 +108,7 @@ export function RepositoriesTab() {
 
                 const isIndexing = repos.some((repo) => repo.indexStatus === "INDEXING");
 
-                return isIndexing ? 3000 : false;
+                return isIndexing ? 3000 : 15000;
             },
         });
 
@@ -128,12 +130,18 @@ export function RepositoriesTab() {
     }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
     async function handleIndex(repositoryId: string) {
-        await startIndexing(repositoryId);
-        refetch();
+        try {
+            await startIndexing(repositoryId);
+            setMessage("Indexing requested.");
+            setTimeout(() => refetch(), 2000);
+        } catch {
+            setMessage("Unable to start indexing. Try again later.");
+        }
     }
 
     return (
         <div className="flex flex-col gap-4">
+            {message && <p role="status">{message}</p>}
             <div>
                 <h2 className="text-2xl font-semibold">Repositories</h2>
                 <p className="mt-1 text-sm text-muted-foreground">

@@ -1,6 +1,4 @@
-
-import { createHmac, timingSafeEqual } from "crypto";
-
+import { validSignature } from "@/lib/jobs";
 import prisma from "@/lib/db";
 import { syncInstallation } from "@/features/github/lib/sync-installation";
 import { inngest } from "@/inngest/client";
@@ -8,21 +6,18 @@ import { inngest } from "@/inngest/client";
 export async function POST(request: Request) {
     const body = await request.text();
     const signature = request.headers.get("x-hub-signature-256") ?? "";
-    const expectedSignature =
-        "sha256=" +
-        createHmac("sha256", process.env.GITHUB_WEBHOOK_SECRET!)
-            .update(body)
-            .digest("hex");
-
-    if (
-        signature.length !== expectedSignature.length ||
-        !timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSignature))
-    ) {
+    if (!validSignature(body, signature, process.env.GITHUB_WEBHOOK_SECRET!)) {
         return new Response("Invalid webhook signature", { status: 401 });
     }
 
     const event = request.headers.get("x-github-event");
-    const payload = JSON.parse(body);
+    let payload;
+    try {
+        payload = JSON.parse(body);
+    } catch {
+        return new Response("Invalid JSON", { status: 400 });
+    }
+    if (!payload || typeof payload !== "object") return new Response("Invalid payload", { status: 400 });
     const installationId = payload.installation?.id;
 
     if (!installationId) {
@@ -58,26 +53,29 @@ export async function POST(request: Request) {
         await syncInstallation(installationId);
     }
 
-    if (event === "pull_request") {
-        const action = payload.action;
-
-        if (["opened", "synchronize", "reopened"].includes(action)) {
+    if (event === "push" || event === "pull_request") {
+        const repository = await prisma.gitHubRepository.findFirst({
+            where: {
+                githubRepositoryId: String(payload.repository.id),
+                installation: { githubInstallationId: String(installationId), status: "ACTIVE", userId: { not: null } },
+            },
+        });
+        if (!repository) return Response.json({ ignored: true });
+        if (event === "push" && !payload.deleted && payload.ref === "refs/heads/" + repository.defaultBranch &&
+            (repository.indexStatus !== "NOT_INDEXED" || repository.indexedAt)) {
             await inngest.send({
+                id: request.headers.get("x-github-delivery") ?? undefined,
+                name: "repo/index.requested", data: { repositoryId: repository.id },
+            });
+        }
+        if (event === "pull_request" && ["opened", "synchronize", "reopened"].includes(payload.action)) {
+            const pr = payload.pull_request;
+            await inngest.send({
+                id: request.headers.get("x-github-delivery") ?? undefined,
                 name: "pr/review.requested",
-                data: {
-                    installationId,
-                    owner: payload.repository.owner.login,
-                    repo: payload.repository.name,
-                    prNumber: payload.pull_request.number,
-                    prTitle: payload.pull_request.title,
-                    prAuthor: payload.pull_request.user.login,
-                    prUrl: payload.pull_request.html_url,
-                    githubRepositoryId: String(payload.repository.id),
-                    prBody: payload.pull_request.body ?? "",
-                },
-            })
+                data: { repositoryId: repository.id, prNumber: pr.number, headSha: pr.head.sha },
+            });
         }
     }
-
     return Response.json({ ok: true });
 }
