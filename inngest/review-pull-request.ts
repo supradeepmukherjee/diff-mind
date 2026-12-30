@@ -110,7 +110,7 @@ export const reviewPullRequest = inngest.createFunction(
             });
 
             return results.matches
-                .map((match) => `--- ${match.metadata?.path}\n${match.metadata?.content}`)
+                .map((match) => `--- ${match.metadata?.path}\n${match.metadata?.chunk_text ?? match.metadata?.content ?? ""}`)
                 .join("\n\n");
         });
 
