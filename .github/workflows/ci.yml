@@ -1,0 +1,60 @@
+name: CI
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: tester
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:55439:5432
+        options: >-
+          --health-cmd "pg_isready -U tester -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://tester@127.0.0.1:55439/postgres
+      BETTER_AUTH_URL: http://127.0.0.1:38149
+      NEXT_PUBLIC_APP_URL: http://127.0.0.1:38149
+      BETTER_AUTH_SECRET: local-only-diffmind-fixture-secret-987654321
+      GITHUB_APP_ID: "12345"
+      GITHUB_APP_SLUG: diffmind-ci
+      GITHUB_APP_CLIENT_ID: fixture
+      GITHUB_APP_CLIENT_SECRET: fixture
+      GITHUB_WEBHOOK_SECRET: fixture
+      INNGEST_DEV: "1"
+      PINECONE_API_KEY: fixture
+      PINECONE_INDEX: diffmind-ci
+      OPENAI_API_KEY: fixture
+      OPENAI_EMBEDDING_MODEL: text-embedding-3-small
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Create temporary GitHub App key
+        run: |
+          openssl genrsa -traditional -out "$RUNNER_TEMP/diffmind-ci.pem" 2048
+          echo "GITHUB_APP_PRIVATE_KEY_PATH=$RUNNER_TEMP/diffmind-ci.pem" >> "$GITHUB_ENV"
+      # npm ci generates Prisma Client through postinstall.
+      - run: npm ci
+      - run: npx --no-install prisma validate --config prisma7.config.ts
+      - run: npm run migrate
+      - run: npm run lint
+      - run: npx --no-install next typegen
+      - run: npx --no-install tsc --noEmit
+      - run: npm test
+      - run: npm run build
+      - run: npm run test:smoke
